@@ -4,6 +4,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Unreleased
 
+### [3.0.0] - 2026-12-05
+
+- change: convert to ESM, require Node 24+
+- change: exports map; no deep imports
+- feat: .d.ts generated from JSDoc
+- dep: @haraka/constants 2, haraka-plugin-redis 3
+- dep: declare redis, which karma imports
+- fix: a redis write error no longer exits Haraka
+- fix: pubsub connect failure: log, continue
+- fix: ASN history counts at connect
+- fix: unsubscribe only when subscribed
+
 ### [2.5.3] - 2026-11-21
 
 - fix: skip AUTH lines the auth plugin handles (#75)
@@ -208,3 +220,4 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 [2.5.1]: https://github.com/haraka/haraka-plugin-karma/releases/tag/v2.5.1
 [2.5.2]: https://github.com/haraka/haraka-plugin-karma/releases/tag/v2.5.2
 [2.5.3]: https://github.com/haraka/haraka-plugin-karma/releases/tag/v2.5.3
+[3.0.0]: https://github.com/haraka/haraka-plugin-karma/releases/tag/v3.0.0

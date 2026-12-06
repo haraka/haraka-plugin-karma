@@ -1,19 +1,10 @@
-'use strict'
+import assert from 'node:assert'
+import { after, afterEach, before, beforeEach, describe, it } from 'node:test'
 
-const assert = require('node:assert')
-const {
-  describe,
-  it,
-  before,
-  after,
-  beforeEach,
-  afterEach,
-} = require('node:test')
-const redis = require('redis')
-
-const { Address } = require('@haraka/email-address')
-const { makeConnection, makePlugin, stub } = require('haraka-test-fixtures')
-const constants = require('haraka-constants')
+import { Address } from '@haraka/email-address'
+import * as constants from '@haraka/constants'
+import { makeConnection, makePlugin, stub } from '@haraka/test-fixtures'
+import redis from 'redis'
 
 function _set_up() {
   const plugin = makePlugin('karma', { register: false })
@@ -1985,29 +1976,29 @@ describe('increment', () => {
     plugin.db = { hIncrBy: () => {} }
   })
 
-  it('calls hIncrBy for IP key', () => {
+  it('calls hIncrBy for IP key', async () => {
     let called = 0
     plugin.db.hIncrBy = () => {
       called++
     }
-    plugin.increment(connection, 'good', 1)
+    await plugin.increment(connection, 'good', 1)
     assert.strictEqual(1, called)
   })
 
-  it('also increments ASN key when configured', () => {
+  it('also increments ASN key when configured', async () => {
     let called = 0
     plugin.db.hIncrBy = () => {
       called++
     }
     plugin.cfg.asn = { enable: true }
     connection.results.add('asn', { asn: 1234 })
-    plugin.increment(connection, 'good', 1)
+    await plugin.increment(connection, 'good', 1)
     assert.strictEqual(2, called)
   })
 
-  it('does nothing when db is unavailable', () => {
+  it('does nothing when db is unavailable', async () => {
     plugin.db = null
-    plugin.increment(connection, 'good', 1) // must not throw
+    await plugin.increment(connection, 'good', 1) // must not throw
   })
 })
 
@@ -2261,4 +2252,102 @@ describe('other hooks', () => {
       await new Promise((resolve) => plugin[hookName](resolve, connection))
     })
   }
+})
+
+describe('redis failures stay inside the hook', () => {
+  let plugin, connection, rejections
+  const onRejection = (err) => rejections.push(err)
+  const readonly = () => Promise.reject(new Error('READONLY replica'))
+  const failingMulti = () => ({
+    hSet() {
+      return this
+    },
+    hIncrBy() {
+      return this
+    },
+    expire() {
+      return this
+    },
+    exec: readonly,
+  })
+  const settled = () => new Promise((resolve) => setTimeout(resolve, 20))
+  const run = (hook, ...args) =>
+    new Promise((resolve) =>
+      plugin[hook]((...rc) => resolve(rc), connection, ...args),
+    )
+  const errors = () => (connection.results.get('karma')?.err ?? []).join(' ')
+
+  beforeEach(() => {
+    ;({ plugin, connection } = _set_up())
+    rejections = []
+    process.on('unhandledRejection', onRejection)
+    plugin.redis_unsubscribe = async () => {}
+    plugin.cfg.asn = { enable: true }
+    connection.results.add({ name: 'asn' }, { asn: 64496 })
+  })
+  afterEach(() => process.off('unhandledRejection', onRejection))
+
+  it('hook_disconnect: a failed counter update', async () => {
+    plugin.db = { hIncrBy: readonly }
+    plugin.cfg.thresholds = { positive: 3 }
+    connection.results.add(plugin, { score: 5 })
+    assert.deepEqual(await run('hook_disconnect'), [])
+    await settled()
+    assert.deepEqual(rejections, [])
+    assert.match(errors(), /READONLY/)
+  })
+
+  it('ip_history_from_redis: a failed first-seen write', async () => {
+    plugin.db = { hGetAll: async () => ({}), multi: failingMulti }
+    assert.deepEqual(await run('ip_history_from_redis'), [])
+    await settled()
+    assert.deepEqual(rejections, [])
+    assert.match(errors(), /READONLY/)
+  })
+
+  it('hook_connect: a failed ASN connection count', async () => {
+    plugin.db = { hGetAll: async () => ({ good: '1' }), hIncrBy: readonly }
+    assert.deepEqual(await run('hook_connect'), [])
+    await settled()
+    assert.deepEqual(rejections, [])
+    assert.match(errors(), /READONLY/)
+  })
+
+  it('hook_connect: a failed first-seen ASN write', async () => {
+    plugin.db = { hGetAll: async () => ({}), multi: failingMulti }
+    assert.deepEqual(await run('hook_connect'), [])
+    await settled()
+    assert.deepEqual(rejections, [])
+    assert.match(errors(), /READONLY/)
+  })
+
+  it('results_init: pubsub redis refuses the connection', async () => {
+    plugin.result_awards = { dnsbl: {} }
+    plugin.redisCfg = {
+      pubsub: {
+        socket: { host: '127.0.0.1', port: 1, reconnectStrategy: false },
+      },
+    }
+    connection.server.notes.redis = { publish: () => Promise.resolve() }
+    const timeout = new Promise((resolve) =>
+      setTimeout(() => resolve('next() never called'), 2000),
+    )
+    assert.deepEqual(await Promise.race([run('results_init'), timeout]), [])
+    await settled()
+    assert.deepEqual(rejections, [])
+    assert.match(errors(), /ECONNREFUSED|pubsub/)
+    assert.equal(connection.notes.redis, undefined)
+  })
+
+  it('hook_disconnect: no unsubscribe without a subscription', async () => {
+    plugin.db = { hIncrBy: async () => 1 }
+    plugin.cfg.thresholds = { positive: 3 }
+    connection.results.add(plugin, { score: 1 })
+    let unsubscribed = false
+    plugin.redis_unsubscribe = async () => {
+      unsubscribed = true
+    }
+    await run('hook_disconnect')
+    assert.equal(unsubscribed, false)
+  })
 })

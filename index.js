@@ -1,12 +1,11 @@
-'use strict'
 // karma - reward good and penalize bad mail senders
 
-const constants = require('haraka-constants')
-const redis = require('redis')
+import * as constants from '@haraka/constants'
+import redis from 'redis'
 
 const phase_prefixes = ['connect', 'helo', 'mail_from', 'rcpt_to', 'data']
 
-exports.register = function () {
+export function register() {
   this.inherits('haraka-plugin-redis')
 
   // set up defaults
@@ -38,7 +37,7 @@ exports.register = function () {
   this.register_hook('connect_init', 'ip_history_from_redis')
 }
 
-exports.load_karma_ini = function () {
+export function load_karma_ini() {
   this.cfg = this.config.get(
     'karma.ini',
     {
@@ -69,7 +68,7 @@ exports.load_karma_ini = function () {
   }
 }
 
-exports.results_init = async function (next, connection) {
+export async function results_init(next, connection) {
   if (this.should_we_skip(connection)) {
     connection.logdebug(this, 'skipping')
     return next()
@@ -104,21 +103,25 @@ exports.results_init = async function (next, connection) {
     return next() // another plugin has already called this.
   }
 
-  connection.notes.redis = redis.createClient(this.redisCfg.pubsub)
-  connection.notes.redis.on('error', (err) => {
+  const client = redis.createClient(this.redisCfg.pubsub)
+  client.on('error', (err) => {
     connection.logerror(this, err.message)
   })
-  await connection.notes.redis.connect()
-
-  const pattern = this.get_redis_sub_channel(connection)
-  connection.notes.redis.pSubscribe(pattern, (message) => {
-    this.check_result(connection, message)
-  })
+  try {
+    await client.connect()
+    await client.pSubscribe(this.get_redis_sub_channel(connection), (message) =>
+      this.check_result(connection, message),
+    )
+    connection.notes.redis = client
+  } catch (err) {
+    connection.results.add(this, { err: `pubsub: ${err.message}` })
+    client.destroy()
+  }
 
   next()
 }
 
-exports.preparse_result_awards = function () {
+export function preparse_result_awards() {
   if (!this.result_awards) this.result_awards = {}
 
   const cra = this.cfg.result_awards
@@ -146,7 +149,7 @@ exports.preparse_result_awards = function () {
   }
 }
 
-exports.check_result = function (connection, message) {
+export function check_result(connection, message) {
   // {"plugin":"karma","result":{"fail":"spamassassin.hits"}}
   // {"plugin":"geoip","result":{"country":"CN"}}
 
@@ -206,7 +209,7 @@ exports.check_result = function (connection, message) {
   }
 }
 
-exports.result_as_array = function (result) {
+export function result_as_array(result) {
   if (typeof result === 'string') return [result]
   if (typeof result === 'number') return [result]
   if (typeof result === 'boolean') return [result]
@@ -216,7 +219,7 @@ exports.result_as_array = function (result) {
   return result
 }
 
-exports.check_result_asn = function (asn, conn) {
+export function check_result_asn(asn, conn) {
   if (!this.cfg.asn_awards) return
   if (!this.cfg.asn_awards[asn]) return
 
@@ -224,7 +227,7 @@ exports.check_result_asn = function (asn, conn) {
   conn.results.push(this, { fail: 'asn_awards' })
 }
 
-exports.check_result_lt = function (thisResult, thisAward, conn) {
+export function check_result_lt(thisResult, thisAward, conn) {
   for (const element of thisResult) {
     const tr = parseFloat(element)
     if (tr >= parseFloat(thisAward.value)) continue
@@ -235,7 +238,7 @@ exports.check_result_lt = function (thisResult, thisAward, conn) {
   }
 }
 
-exports.check_result_gt = function (thisResult, thisAward, conn) {
+export function check_result_gt(thisResult, thisAward, conn) {
   for (const element of thisResult) {
     const tr = parseFloat(element)
     if (tr <= parseFloat(thisAward.value)) continue
@@ -246,7 +249,7 @@ exports.check_result_gt = function (thisResult, thisAward, conn) {
   }
 }
 
-exports.check_result_equal = function (thisResult, thisAward, conn) {
+export function check_result_equal(thisResult, thisAward, conn) {
   for (const element of thisResult) {
     if (thisAward.value === 'true') {
       if (!element) continue
@@ -263,7 +266,7 @@ exports.check_result_equal = function (thisResult, thisAward, conn) {
   }
 }
 
-exports.check_result_match = function (thisResult, thisAward, conn) {
+export function check_result_match(thisResult, thisAward, conn) {
   let re
   try {
     re = new RegExp(thisAward.value, 'i')
@@ -281,7 +284,7 @@ exports.check_result_match = function (thisResult, thisAward, conn) {
   }
 }
 
-exports.check_result_length = function (thisResult, thisAward, conn) {
+export function check_result_length(thisResult, thisAward, conn) {
   const [operator, qty] = thisAward.value.split(/\s+/)
   const len = thisResult.length
   const threshold = parseFloat(qty)
@@ -309,8 +312,8 @@ exports.check_result_length = function (thisResult, thisAward, conn) {
   conn.results.push(this, { awards: thisAward.id })
 }
 
-exports.check_result_exists = function (thisResult, thisAward, conn) {
-  for (const _r of thisResult) {
+export function check_result_exists(thisResult, thisAward, conn) {
+  for (let i = 0; i < thisResult.length; i++) {
     const [operator] = thisAward.value.split(/\s+/)
 
     switch (operator) {
@@ -327,7 +330,7 @@ exports.check_result_exists = function (thisResult, thisAward, conn) {
   }
 }
 
-exports.apply_tarpit = function (connection, hook, score, next) {
+export function apply_tarpit(connection, hook, score, next) {
   if (!this.cfg.tarpit) return next() // tarpit disabled in config
 
   // If tarpit is enabled on the reset_transaction hook, Haraka doesn't
@@ -350,7 +353,7 @@ exports.apply_tarpit = function (connection, hook, score, next) {
   }, delay * 1000)
 }
 
-exports.tarpit_delay = function (score, connection, hook, k) {
+export function tarpit_delay(score, connection, hook, k) {
   if (this.cfg.tarpit.delay && parseFloat(this.cfg.tarpit.delay)) {
     connection.logdebug(this, 'static tarpit')
     return parseFloat(this.cfg.tarpit.delay)
@@ -375,7 +378,7 @@ exports.tarpit_delay = function (score, connection, hook, k) {
   return delay
 }
 
-exports.tarpit_delay_msa = function (connection, delay, k) {
+export function tarpit_delay_msa(connection, delay, k) {
   const trg = 'tarpit reduced for good'
 
   delay = parseFloat(delay)
@@ -404,13 +407,13 @@ exports.tarpit_delay_msa = function (connection, delay, k) {
   return delay
 }
 
-exports.should_we_skip = function (connection) {
+export function should_we_skip(connection) {
   if (connection.remote?.is_private) return true
   if (connection.notes?.disable_karma) return true
   return false
 }
 
-exports.should_rspamd_deny = function (connection) {
+export function should_rspamd_deny(connection) {
   // check connection's ASN is in the configured list
   const cr = connection.results
   const asn = cr.get('asn')?.asn ?? cr.get('geoip')?.asn
@@ -432,7 +435,7 @@ exports.should_rspamd_deny = function (connection) {
   return false
 }
 
-exports.should_we_deny = function (next, connection, hook) {
+export function should_we_deny(next, connection, hook) {
   const r = connection.results.get('karma')
   if (!r) return next()
 
@@ -471,7 +474,7 @@ exports.should_we_deny = function (next, connection, hook) {
   })
 }
 
-exports.hook_deny = function (next, connection, params) {
+export function hook_deny(next, connection, params) {
   if (this.should_we_skip(connection)) return next()
 
   const [pi_rc, , pi_name, , , pi_hook] = params
@@ -499,7 +502,7 @@ exports.hook_deny = function (next, connection, params) {
   next(constants.OK) // resume the connection
 }
 
-exports.track_intercepted_rc = function (connection, pi_rc) {
+export function track_intercepted_rc(connection, pi_rc) {
   const k = connection.results.get('karma')
   if (!k) return
 
@@ -516,66 +519,64 @@ exports.track_intercepted_rc = function (connection, pi_rc) {
   }
 }
 
-exports.hook_connect = function (next, connection) {
+export async function hook_connect(next, connection) {
   if (this.should_we_skip(connection)) return next()
 
   const asnkey = this.get_asn_key(connection)
-  if (asnkey) {
-    this.check_asn(connection, asnkey)
-  }
+  if (asnkey) await this.check_asn(connection, asnkey)
   this.should_we_deny(next, connection, 'connect')
 }
 
-exports.hook_helo = function (next, connection) {
+export function hook_helo(next, connection) {
   if (this.should_we_skip(connection)) return next()
 
   this.should_we_deny(next, connection, 'helo')
 }
 
-exports.hook_ehlo = function (next, connection) {
+export function hook_ehlo(next, connection) {
   if (this.should_we_skip(connection)) return next()
 
   this.should_we_deny(next, connection, 'ehlo')
 }
 
-exports.hook_vrfy = function (next, connection) {
+export function hook_vrfy(next, connection) {
   if (this.should_we_skip(connection)) return next()
 
   this.should_we_deny(next, connection, 'vrfy')
 }
 
-exports.hook_noop = function (next, connection) {
+export function hook_noop(next, connection) {
   if (this.should_we_skip(connection)) return next()
 
   this.should_we_deny(next, connection, 'noop')
 }
 
-exports.hook_data = function (next, connection) {
+export function hook_data(next, connection) {
   if (this.should_we_skip(connection)) return next()
 
   this.should_we_deny(next, connection, 'data')
 }
 
-exports.hook_queue = function (next, connection) {
+export function hook_queue(next, connection) {
   if (this.should_we_skip(connection)) return next()
 
   this.should_we_deny(next, connection, 'queue')
 }
 
-exports.hook_queue_outbound = function (next, connection) {
+export function hook_queue_outbound(next, connection) {
   if (this.should_we_skip(connection)) return next()
 
   this.should_we_deny(next, connection, 'queue_outbound')
 }
 
-exports.hook_reset_transaction = function (next, connection) {
+export function hook_reset_transaction(next, connection) {
   if (this.should_we_skip(connection)) return next()
 
   connection.results.add(this, { emit: true })
   this.should_we_deny(next, connection, 'reset_transaction')
 }
 
-exports.hook_unrecognized_command = function (next, connection, params) {
+export function hook_unrecognized_command(next, connection, params) {
   if (this.should_we_skip(connection)) return next()
 
   const verb = params[0].toUpperCase()
@@ -602,7 +603,7 @@ exports.hook_unrecognized_command = function (next, connection, params) {
   return this.should_we_deny(next, connection, 'unrecognized_command')
 }
 
-exports.ip_history_from_redis = async function (next, connection) {
+export async function ip_history_from_redis(next, connection) {
   if (this.should_we_skip(connection)) return next()
 
   const expire = (this.cfg.redis.expire_days || 60) * 86400 // to days
@@ -615,7 +616,7 @@ exports.ip_history_from_redis = async function (next, connection) {
     const dbr = await this.db.hGetAll(dbkey)
 
     if (!dbr || Object.keys(dbr).length === 0) {
-      this.init_ip(dbkey, connection.remote.ip, expire)
+      await this.init_ip(dbkey, connection.remote.ip, expire)
       return next()
     }
 
@@ -654,7 +655,7 @@ exports.ip_history_from_redis = async function (next, connection) {
   }
 }
 
-exports.hook_mail = function (next, connection, params) {
+export function hook_mail(next, connection, params) {
   if (this.should_we_skip(connection)) return next()
 
   this.check_spammy_tld(params[0], connection)
@@ -679,7 +680,7 @@ exports.hook_mail = function (next, connection, params) {
   return this.should_we_deny(next, connection, 'mail')
 }
 
-exports.hook_rcpt = function (next, connection, params) {
+export function hook_rcpt(next, connection, params) {
   if (this.should_we_skip(connection)) return next()
 
   const rcpt = params[0]
@@ -700,7 +701,7 @@ exports.hook_rcpt = function (next, connection, params) {
   return this.should_we_deny(next, connection, 'rcpt')
 }
 
-exports.hook_rcpt_ok = function (next, connection, rcpt) {
+export function hook_rcpt_ok(next, connection, rcpt) {
   if (this.should_we_skip(connection)) return next()
 
   const txn = connection.transaction
@@ -713,7 +714,7 @@ exports.hook_rcpt_ok = function (next, connection, rcpt) {
   return this.should_we_deny(next, connection, 'rcpt')
 }
 
-exports.hook_data_post = function (next, connection) {
+export function hook_data_post(next, connection) {
   // goal: prevent delivery of spam before queue
 
   if (this.should_we_skip(connection)) return next()
@@ -741,19 +742,23 @@ exports.hook_data_post = function (next, connection) {
   return this.should_we_deny(next, connection, 'data_post')
 }
 
-exports.increment = function (connection, key, _val) {
+export async function increment(connection, key) {
   if (!this.db) return
 
-  this.db.hIncrBy(`karma|${connection.remote.ip}`, key, 1)
+  try {
+    await this.db.hIncrBy(`karma|${connection.remote.ip}`, key, 1)
 
-  const asnkey = this.get_asn_key(connection)
-  if (asnkey) this.db.hIncrBy(asnkey, key, 1)
+    const asnkey = this.get_asn_key(connection)
+    if (asnkey) await this.db.hIncrBy(asnkey, key, 1)
+  } catch (err) {
+    connection.results.add(this, { err: `increment: ${err.message}` })
+  }
 }
 
-exports.hook_disconnect = function (next, connection) {
+export async function hook_disconnect(next, connection) {
   if (this.should_we_skip(connection)) return next()
 
-  this.redis_unsubscribe(connection)
+  if (connection.notes.redis) await this.redis_unsubscribe(connection)
 
   const k = connection.results.get('karma')
   if (!k || k.score === undefined) {
@@ -768,17 +773,17 @@ exports.hook_disconnect = function (next, connection) {
   }
 
   if (k.score > (this.cfg.thresholds.positive || 3)) {
-    this.increment(connection, 'good', 1)
+    await this.increment(connection, 'good')
   }
   if (k.score < 0) {
-    this.increment(connection, 'bad', 1)
+    await this.increment(connection, 'bad')
   }
 
   connection.results.add(this, { emit: true })
   next()
 }
 
-exports.get_award_loc_from_note = function (connection, award) {
+export function get_award_loc_from_note(connection, award) {
   if (connection.transaction) {
     const obj = this.assemble_note_obj(connection.transaction, award)
     if (obj) return obj
@@ -788,7 +793,7 @@ exports.get_award_loc_from_note = function (connection, award) {
   if (obj) return obj
 }
 
-exports.get_award_loc_from_results = function (connection, loc_bits) {
+export function get_award_loc_from_results(connection, loc_bits) {
   let pi_name = loc_bits[1]
   let notekey = loc_bits[2]
 
@@ -807,7 +812,7 @@ exports.get_award_loc_from_results = function (connection, loc_bits) {
   return obj
 }
 
-exports.get_award_location = function (connection, award_key) {
+export function get_award_location(connection, award_key) {
   // based on award key, find the requested note or result
   const bits = award_key.split('@')
   const loc_bits = bits[0].split('.')
@@ -836,7 +841,7 @@ exports.get_award_location = function (connection, award_key) {
   connection.logdebug(this, `unknown location for ${award_key}`)
 }
 
-exports.get_award_condition = function (note_key, note_val) {
+export function get_award_condition(note_key, note_val) {
   let wants
   const keybits = note_key.split('@')
   if (keybits[1]) {
@@ -853,7 +858,7 @@ exports.get_award_condition = function (note_key, note_val) {
   return wants
 }
 
-exports.check_awards = function (connection) {
+export function check_awards(connection) {
   const karma = connection.results.get('karma')
   if (!karma?.todo) return
 
@@ -942,7 +947,7 @@ exports.check_awards = function (connection) {
   }
 }
 
-exports.apply_award = function (connection, nl, award) {
+export function apply_award(connection, nl, award) {
   if (!award) return
   if (isNaN(award)) {
     // garbage in config
@@ -970,7 +975,7 @@ exports.apply_award = function (connection, nl, award) {
   if (award < 0) connection.results.add(this, { fail: trimmed })
 }
 
-exports.check_spammy_tld = function (mail_from, connection) {
+export function check_spammy_tld(mail_from, connection) {
   if (!this.cfg.spammy_tlds) return
   if (mail_from.isNull()) return // null sender (bounce)
 
@@ -987,7 +992,7 @@ exports.check_spammy_tld = function (mail_from, connection) {
   }
 }
 
-exports.check_syntax_RcptTo = function (connection) {
+export function check_syntax_RcptTo(connection) {
   // look for an illegal (RFC 5321,(2)821) space in envelope recipient
   const full_rcpt = connection.current_line
   if (full_rcpt.toUpperCase().substring(0, 9) === 'RCPT TO:<') return
@@ -996,7 +1001,7 @@ exports.check_syntax_RcptTo = function (connection) {
   connection.results.add(this, { fail: 'rfc5321.RcptTo' })
 }
 
-exports.assemble_note_obj = function (prefix, key) {
+export function assemble_note_obj(prefix, key) {
   let note = prefix
   const parts = key.split('.')
   while (parts.length > 0) {
@@ -1010,7 +1015,7 @@ exports.assemble_note_obj = function (prefix, key) {
   return note
 }
 
-exports.check_asn = async function (connection, asnkey) {
+export async function check_asn(connection, asnkey) {
   if (!this.db) return
 
   const report_as = { name: this.name }
@@ -1021,11 +1026,11 @@ exports.check_asn = async function (connection, asnkey) {
 
     if (!res || Object.keys(res).length === 0) {
       const expire = (this.cfg.redis.expire_days || 60) * 86400 // days
-      this.init_asn(asnkey, expire)
+      await this.init_asn(asnkey, expire)
       return
     }
 
-    this.db.hIncrBy(asnkey, 'connections', 1)
+    await this.db.hIncrBy(asnkey, 'connections', 1)
     const asn_score = Number(res.good || 0) - Number(res.bad || 0)
 
     if (asn_score) {
@@ -1046,11 +1051,11 @@ exports.check_asn = async function (connection, asnkey) {
 
     connection.results.add(report_as, { emit: true })
   } catch (err) {
-    connection.results.add(this, { err })
+    connection.results.add(this, { err: `check_asn: ${err.message}` })
   }
 }
 
-exports.init_ip = async function (dbkey, rip, expire) {
+export async function init_ip(dbkey, rip, expire) {
   if (!this.db) return
   await this.db
     .multi()
@@ -1059,7 +1064,7 @@ exports.init_ip = async function (dbkey, rip, expire) {
     .exec()
 }
 
-exports.get_asn_key = function (connection) {
+export function get_asn_key(connection) {
   if (!this.cfg.asn.enable) return
   let asn = connection.results.get('asn')
   if (!asn || !asn.asn) asn = connection.results.get('geoip')
@@ -1067,16 +1072,21 @@ exports.get_asn_key = function (connection) {
   return `as${asn.asn}`
 }
 
-exports.init_asn = function (asnkey, expire) {
+export async function init_asn(asnkey, expire) {
   if (!this.db) return
-  this.db
+  await this.db
     .multi()
     .hSet(asnkey, { bad: 0, good: 0, connections: 1 })
     .expire(asnkey, expire * 2) // keep ASN longer
     .exec()
 }
 
-exports.stringToArray = (input) => {
+/**
+ * Splits a list on whitespace, commas and semicolons.
+ * @param {string} input
+ * @returns {string[]}
+ */
+export function stringToArray(input) {
   if (typeof input !== 'string') throw new Error('Input must be a string')
   return input.split(/[\s,;]+/).filter((item) => item) // split and remove empty items
 }
