@@ -1495,6 +1495,17 @@ describe('check_result', () => {
     assert.strictEqual(-5, connection.results.store.karma.score)
   })
 
+  it("core's invalid HELO result is scored by the shipped config", () => {
+    plugin.cfg = plugin.config.get('karma.ini')
+    plugin.preparse_result_awards()
+    plugin.check_result(
+      connection,
+      '{"plugin":"helo","result":{"fail":"invalid_host"}}',
+    )
+    assert.strictEqual(-2, connection.results.store.karma.score)
+    assert.strictEqual('136', connection.results.store.karma.awards[0])
+  })
+
   it('emit key is skipped', () => {
     plugin.result_awards = {}
     plugin.check_result(
