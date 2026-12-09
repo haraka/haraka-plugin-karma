@@ -4,7 +4,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Unreleased
 
-- feat: score core's invalid HELO result
+- feat: score core's invalid HELO result #78
 
 ### [3.0.0] - 2026-12-05
 
