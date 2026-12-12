@@ -4,6 +4,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Unreleased
 
+### [3.0.1] - 2026-12-11
+
 - feat: score core's invalid HELO result #78
 
 ### [3.0.0] - 2026-12-05
@@ -223,3 +225,4 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 [2.5.2]: https://github.com/haraka/haraka-plugin-karma/releases/tag/v2.5.2
 [2.5.3]: https://github.com/haraka/haraka-plugin-karma/releases/tag/v2.5.3
 [3.0.0]: https://github.com/haraka/haraka-plugin-karma/releases/tag/v3.0.0
+[3.0.1]: https://github.com/haraka/haraka-plugin-karma/releases/tag/v3.0.1

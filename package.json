@@ -1,6 +1,6 @@
 {
   "name": "haraka-plugin-karma",
-  "version": "3.0.0",
+  "version": "3.0.1",
   "description": "A heuristics scoring and reputation engine for SMTP connections",
   "main": "./index.js",
   "files": [
@@ -43,13 +43,13 @@
   "dependencies": {
     "@haraka/constants": "^2.0.0",
     "haraka-plugin-redis": "^3.0.0",
-    "redis": "^6.3.0"
+    "redis": "^6.4.0"
   },
   "devDependencies": {
     "@haraka/email-address": "^3.1.7",
     "@haraka/eslint-config": "^3.0.1",
     "@haraka/test-fixtures": "^2.0.1",
-    "@types/node": "^26.6.11",
+    "@types/node": "^26.6.12",
     "typescript": "^7.0.2"
   },
   "prettier": {

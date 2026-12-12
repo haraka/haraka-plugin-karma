@@ -35,6 +35,9 @@ export function register() {
 
   this.register_hook('connect_init', 'results_init')
   this.register_hook('connect_init', 'ip_history_from_redis')
+
+  // after the rcpt plugins, so it sees only recipients none of them accepted
+  this.register_hook('rcpt', 'rcpt_unclaimed', 100)
 }
 
 export function load_karma_ini() {
@@ -680,12 +683,12 @@ export function hook_mail(next, connection, params) {
   return this.should_we_deny(next, connection, 'mail')
 }
 
-export function hook_rcpt(next, connection, params) {
+export function rcpt_unclaimed(next, connection, params) {
   if (this.should_we_skip(connection)) return next()
 
   const rcpt = params[0]
 
-  // hook_rcpt    catches recipients that no rcpt_to plugin permitted
+  // rcpt_unclaimed runs last (priority 100): recipients no rcpt plugin permitted
   // hook_rcpt_ok catches accepted recipients
 
   // odds of from_user=rcpt_user in ham: < 1%, in spam > 40%
