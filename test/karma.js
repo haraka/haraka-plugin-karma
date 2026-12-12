@@ -43,6 +43,28 @@ describe('karma_init', () => {
     assert.ok(plugin.deny_hooks)
   })
 
+  it('shipped ASN awards match the results check_asn adds', () => {
+    const plugin = makePlugin('karma', { register: false })
+    plugin.inherits('haraka-plugin-redis')
+    plugin.load_karma_ini()
+    const emitted = {
+      pass: ['asn:history', 'asn:all_good'],
+      fail: ['asn:history', 'asn:all_bad'],
+    }
+    const ids = []
+    for (const prop of ['pass', 'fail']) {
+      for (const award of plugin.result_awards.karma[prop]) {
+        if (!award.value.startsWith('asn')) continue
+        assert.ok(
+          emitted[prop].includes(award.value),
+          `${award.id}: ${award.value}`,
+        )
+        ids.push(award.id)
+      }
+    }
+    assert.deepEqual(ids.sort(), ['008', '009', '010', '011'])
+  })
+
   it('register installs hook bindings and deny_exclude_plugins defaults', () => {
     const plugin = makePlugin('karma', { register: false })
     plugin.register()
