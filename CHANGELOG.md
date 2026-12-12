@@ -6,10 +6,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### [3.0.1] - 2026-12-11
 
-#### Added
-
-- score core's invalid HELO result (#78)
-
 - feat: score core's invalid HELO result #78
 
 ### [3.0.0] - 2026-12-05

@@ -1842,7 +1842,7 @@ describe('hook_mail', () => {
   })
 })
 
-describe('hook_rcpt', () => {
+describe('rcpt_unclaimed', () => {
   let plugin, connection
   beforeEach(() => ({ plugin, connection } = _set_up()))
 
@@ -1850,9 +1850,25 @@ describe('hook_rcpt', () => {
     connection.transaction.mail_from = new Address('<user@example.com>')
     connection.current_line = 'RCPT TO:<user@other.com>'
     await new Promise((resolve) =>
-      plugin.hook_rcpt(resolve, connection, [new Address('<user@other.com>')]),
+      plugin.rcpt_unclaimed(resolve, connection, [
+        new Address('<user@other.com>'),
+      ]),
     )
     assert.ok(connection.results.get('karma').fail.includes('env_user_match'))
+  })
+
+  it('flags the recipient as unclaimed', async () => {
+    connection.current_line = 'RCPT TO:<user@other.com>'
+    await new Promise((resolve) =>
+      plugin.rcpt_unclaimed(resolve, connection, [
+        new Address('<user@other.com>'),
+      ]),
+    )
+    assert.ok(connection.results.get('karma').fail.includes('rcpt_to'))
+  })
+
+  it('is not auto-registered as a hook_ method', () => {
+    assert.strictEqual(plugin.hook_rcpt, undefined)
   })
 })
 
