@@ -25,6 +25,7 @@ export function register() {
     'spamassassin',
     'mail_from.is_resolvable',
     'clamd',
+    'queue/smtp_forward',
     'tls',
   ]
 
