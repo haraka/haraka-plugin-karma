@@ -1,6 +1,6 @@
 {
   "name": "haraka-plugin-karma",
-  "version": "3.0.1",
+  "version": "3.0.2",
   "description": "A heuristics scoring and reputation engine for SMTP connections",
   "main": "./index.js",
   "files": [
