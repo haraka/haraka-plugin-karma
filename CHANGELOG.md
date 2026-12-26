@@ -5,6 +5,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 ### Unreleased
 
 - fix: flag rcpt_to only for unclaimed recipients
+- fix(config): don't capture smtp_forward denials
 
 ### [3.0.1] - 2026-12-11
 

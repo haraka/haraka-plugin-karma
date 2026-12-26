@@ -234,6 +234,23 @@ describe('hook_deny', () => {
     assert.strictEqual(undefined, rc)
   })
 
+  it("the shipped config passes smtp_forward's split deferral through", () => {
+    plugin.inherits('haraka-plugin-redis')
+    plugin.load_karma_ini()
+    connection.results.add(plugin, { score: 0 })
+    const calls = []
+    plugin.hook_deny((...args) => calls.push(args), connection, [
+      constants.DENYSOFT,
+      'Split transaction, retry soon',
+      'queue/smtp_forward',
+      'defer_split_route',
+      null,
+      'rcpt_ok',
+    ])
+    assert.deepEqual(calls, [[]])
+    assert.equal(connection.results.get('karma').score, 0)
+  })
+
   it('excluded hook rcpt_to passes through', () => {
     let rc
     plugin.deny_exclude_hooks = ['rcpt_to']
