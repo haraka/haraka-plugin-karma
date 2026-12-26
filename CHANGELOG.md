@@ -4,12 +4,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Unreleased
 
-- fix: flag rcpt_to only for unclaimed recipients
-- fix(config): don't capture smtp_forward denials
+### [3.0.2] - 2026-12-27
+
+- fix(config): ASN awards match the ASN results #80
+- change(config): env_user_match -2 -> -1 #80
+- change(config): generic_rdns -1 -> 0 #80
+- fix(config): don't capture smtp_forward denials #81
+
+If your `karma.ini` sets `plugins` in `[deny_excludes]`, add `queue/smtp_forward` to it. With `check_sender=true` in `smtp_forward.ini`, spoofed senders are now rejected.
 
 ### [3.0.1] - 2026-12-11
 
 - feat: score core's invalid HELO result #78
+- fix: flag rcpt_to only for unclaimed recipients
 
 ### [3.0.0] - 2026-12-05
 
@@ -229,3 +236,4 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 [2.5.3]: https://github.com/haraka/haraka-plugin-karma/releases/tag/v2.5.3
 [3.0.0]: https://github.com/haraka/haraka-plugin-karma/releases/tag/v3.0.0
 [3.0.1]: https://github.com/haraka/haraka-plugin-karma/releases/tag/v3.0.1
+[3.0.2]: https://github.com/haraka/haraka-plugin-karma/releases/tag/v3.0.2
